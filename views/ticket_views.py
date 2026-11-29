@@ -1,4 +1,5 @@
 import asyncio
+import io
 import logging
 
 import discord
@@ -24,6 +25,68 @@ def _ticket_overwrites(guild: discord.Guild, opener: discord.Member) -> dict:
             )
 
     return overwrites
+
+
+MAX_TRANSCRIPT_MESSAGES = 2000
+
+
+async def _post_transcript(channel: discord.TextChannel, ticket: dict, closed_by: discord.abc.User) -> bool:
+    """
+    Saves the ticket's conversation to the server's mod-log channel as a
+    text file before the ticket channel is deleted, so there's still a
+    record of what was said. Returns True if one was posted. Never raises -
+    a failed transcript must not stop the ticket from closing.
+    """
+
+    guild = channel.guild
+    log_channel_id = guild_settings_service.get_mod_log_channel(guild.id)
+
+    if log_channel_id is None:
+        return False
+
+    log_channel = guild.get_channel(log_channel_id)
+
+    if log_channel is None:
+        return False
+
+    try:
+        lines = []
+
+        async for message in channel.history(limit=MAX_TRANSCRIPT_MESSAGES, oldest_first=True):
+            stamp = message.created_at.strftime("%Y-%m-%d %H:%M UTC")
+            body = message.clean_content or ""
+
+            if message.embeds and not body:
+                body = "[embed]"
+
+            lines.append(f"[{stamp}] {message.author.display_name} ({message.author.id}): {body}")
+
+            for attachment in message.attachments:
+                lines.append(f"    attachment: {attachment.url}")
+
+        transcript = "\n".join(lines) if lines else "(no messages)"
+
+        opener = guild.get_member(ticket["opened_by"])
+        opener_label = opener.mention if opener else f"<@{ticket['opened_by']}>"
+
+        embed = discord.Embed(
+            title=f"🎫 Ticket #{ticket['id']} closed",
+            description=f"Opened by {opener_label}\nClosed by {closed_by.mention}",
+            color=discord.Color.blurple(),
+        )
+
+        file = discord.File(
+            io.BytesIO(transcript.encode("utf-8")),
+            filename=f"ticket-{ticket['id']}-transcript.txt",
+        )
+
+        await log_channel.send(embed=embed, file=file)
+
+        return True
+
+    except Exception:
+        log.exception("Failed to save transcript for ticket #%s", ticket.get("id"))
+        return False
 
 
 class TicketPanelView(discord.ui.View):
@@ -129,8 +192,12 @@ class TicketCloseView(discord.ui.View):
 
         ticket_service.close_ticket(ticket["id"], interaction.user.id)
 
+        saved = await _post_transcript(interaction.channel, ticket, interaction.user)
+
         await interaction.response.send_message(
-            f"🔒 Ticket closed by {interaction.user.mention}. Deleting this channel in 5 seconds..."
+            f"🔒 Ticket closed by {interaction.user.mention}. "
+            + ("A transcript was saved to the mod log. " if saved else "")
+            + "Deleting this channel in 5 seconds..."
         )
 
         await asyncio.sleep(5)
