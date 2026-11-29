@@ -90,6 +90,7 @@ def initialize_database():
             ("locked", "INTEGER DEFAULT 0"),
             ("completed", "INTEGER DEFAULT 0"),
             ("roster_json", "TEXT"),
+            ("reminder_ids_json", "TEXT"),
         ):
             try:
                 cursor.execute(f"ALTER TABLE raids ADD COLUMN {column} {ddl}")
