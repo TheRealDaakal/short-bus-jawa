@@ -9,6 +9,39 @@ from utils.embed_builder import build_raid_embed
 log = logging.getLogger(__name__)
 
 
+def _build_ping_content(ping: str | None, session) -> str | None:
+    """
+    Puts a plain-text summary next to the ping so the phone/desktop
+    notification says what the raid is and what it needs, instead of
+    just "@everyone" with an unreadable link. No ping means no
+    notification, so leave those posts alone.
+    """
+
+    if not ping:
+        return None
+
+    needs = []
+    for label, cap, filled in (
+        ("Tank", session.max_tanks, len(session.tanks)),
+        ("Healer", session.max_healers, len(session.healers)),
+        ("DPS", session.max_dps, len(session.dps)),
+    ):
+        if cap - filled > 0:
+            needs.append(f"{cap - filled} {label}")
+
+    summary = f"{session.operation}"
+    if session.difficulty:
+        summary += f" ({session.difficulty}, {session.raid_size}-man)"
+
+    if session.raid_timestamp:
+        summary += f" - <t:{session.raid_timestamp}:f>"
+
+    if needs:
+        summary += f" - needs {', '.join(needs)}"
+
+    return f"{ping} {summary}"
+
+
 async def create_and_post_raid(
     *,
     guild_id: int,
@@ -64,7 +97,7 @@ async def create_and_post_raid(
     banner_file = attach_banner(embed, operation)
 
     send_kwargs = {
-        "content": content,
+        "content": _build_ping_content(content, raid_session),
         "embed": embed,
         "view": RaidView(raid_id),
     }

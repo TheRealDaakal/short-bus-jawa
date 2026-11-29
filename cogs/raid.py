@@ -164,6 +164,28 @@ class Raid(commands.Cog):
             ephemeral=True,
         )
 
+    @raid.command(
+        name="reminders",
+        description="Turn DM reminders on or off for raids you've signed up for"
+    )
+    @app_commands.describe(setting="On = DM me 30 minutes before a raid I'm signed up for")
+    @app_commands.choices(setting=[
+        app_commands.Choice(name="On", value="on"),
+        app_commands.Choice(name="Off", value="off"),
+    ])
+    async def reminders_cmd(self, interaction: discord.Interaction, setting: app_commands.Choice[str]):
+
+        enabled = setting.value == "on"
+
+        user_settings_service.set_dm_reminders(interaction.user.id, enabled)
+
+        await interaction.response.send_message(
+            "✅ I'll DM you 30 minutes before raids you're signed up for."
+            if enabled else
+            "✅ Raid reminder DMs are off. You'll still see the reminder in the raid channel.",
+            ephemeral=True,
+        )
+
     # -------------------------
     # Recurring Raid Templates
     # -------------------------

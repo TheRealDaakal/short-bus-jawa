@@ -8,7 +8,7 @@ import discord
 from discord.ext import commands, tasks
 
 from services.raid_manager import RaidManager
-from services import raid_storage, raid_template_service
+from services import raid_storage, raid_template_service, user_settings_service
 from services.raid_poster import create_and_post_raid
 from utils.constants import CLEANUP_MESSAGES, AUTO_DELETE_GRACE_MINUTES
 
@@ -82,6 +82,7 @@ class Scheduler(commands.Cog):
         # ---- 30 minute reminder ----
         if "30m" not in session.reminders_sent and seconds_until_start <= 30 * 60:
             await self._send_reminder(session, "⏰ **30 minutes** until raid time!")
+            await self._dm_signups(session)
             session.reminders_sent.add("30m")
 
         # ---- Raid starting now: announce + auto-lock ----
@@ -138,6 +139,41 @@ class Scheduler(commands.Cog):
             session.reminder_message_ids.append(message.id)
         except discord.HTTPException:
             log.exception("Failed to send reminder for raid #%s", session.raid_id)
+
+    async def _dm_signups(self, session):
+        """
+        DMs everyone with a confirmed spot (tank/healer/dps/floater) a
+        30-minute heads-up, unless they opted out with /raid reminders.
+        Bench is skipped - they haven't been asked to be there.
+        """
+
+        lines = [
+            f"⏰ **{session.operation}** ({session.difficulty}) starts in about 30 minutes - you're signed up!",
+        ]
+
+        channel = self.bot.get_channel(session.channel_id)
+        if channel is not None and session.message_id:
+            lines.append(f"{channel.jump_url}/{session.message_id}")
+
+        lines.append("(Turn these off with `/raid reminders`.)")
+
+        text = "\n".join(lines)
+
+        confirmed = session.tanks + session.healers + session.dps + session.floaters
+
+        for raid_member in confirmed:
+            if not user_settings_service.get_dm_reminders(raid_member.id):
+                continue
+
+            user = self.bot.get_user(raid_member.id)
+            if user is None:
+                continue
+
+            try:
+                await user.send(text)
+            except discord.HTTPException:
+                # DMs closed or user left - not worth anything louder.
+                pass
 
     async def _auto_delete(self, raid_id: int, session):
         channel = self.bot.get_channel(session.channel_id)
