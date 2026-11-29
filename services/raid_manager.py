@@ -4,6 +4,11 @@ from models.raid_session import RaidSession, ROLE_CAPS
 from models.raid_member import RaidMember
 
 
+# How many hours before start an unfilled raid gets a one-time
+# "still need..." nudge in its channel.
+UNFILLED_NUDGE_HOURS = 3
+
+
 class RaidManager:
 
     # Set once in bot.py's setup_hook - needed by refresh_board() to look
@@ -72,6 +77,22 @@ class RaidManager:
         return session
 
     @classmethod
+    def open_slots(cls, session) -> list[str]:
+        """Roles the raid still needs, e.g. ["1 Tank", "2 DPS"] - empty if full."""
+
+        needs = []
+
+        for label, cap, filled in (
+            ("Tank", session.max_tanks, len(session.tanks)),
+            ("Healer", session.max_healers, len(session.healers)),
+            ("DPS", session.max_dps, len(session.dps)),
+        ):
+            if cap - filled > 0:
+                needs.append(f"{cap - filled} {label}")
+
+        return needs
+
+    @classmethod
     def reseed_reminders(cls, session):
         """
         Resets which reminders count as already sent, based on how far
@@ -92,6 +113,11 @@ class RaidManager:
             return
 
         seconds_until_start = session.raid_timestamp - int(time.time())
+
+        # A raid posted/edited inside the nudge window was just announced,
+        # so don't immediately nag about it being unfilled.
+        if seconds_until_start <= UNFILLED_NUDGE_HOURS * 3600:
+            session.reminders_sent.add("nudge")
 
         if seconds_until_start <= 24 * 3600:
             session.reminders_sent.add("24h")

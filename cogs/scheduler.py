@@ -7,7 +7,7 @@ from zoneinfo import ZoneInfo
 import discord
 from discord.ext import commands, tasks
 
-from services.raid_manager import RaidManager
+from services.raid_manager import RaidManager, UNFILLED_NUDGE_HOURS
 from services import raid_storage, raid_template_service, user_settings_service
 from services.raid_poster import create_and_post_raid
 from utils.constants import CLEANUP_MESSAGES, AUTO_DELETE_GRACE_MINUTES
@@ -78,6 +78,25 @@ class Scheduler(commands.Cog):
         if "24h" not in session.reminders_sent and seconds_until_start <= 24 * 3600:
             await self._send_reminder(session, "⏰ **24 hours** until raid time!")
             session.reminders_sent.add("24h")
+
+        # ---- Unfilled nudge: one "still need..." line if slots are open ----
+        # Only fires between the nudge window opening and the 30 minute
+        # reminder, only for raids that are actually short, and is only
+        # marked sent once it posts - so a raid that fills up then opens
+        # a slot again later can still get it.
+        if (
+            "nudge" not in session.reminders_sent
+            and not session.locked
+            and 30 * 60 < seconds_until_start <= UNFILLED_NUDGE_HOURS * 3600
+        ):
+            needs = RaidManager.open_slots(session)
+
+            if needs:
+                await self._send_reminder(
+                    session,
+                    f"📣 Still need **{', '.join(needs)}** for {session.operation} - jump on the board and sign up!",
+                )
+                session.reminders_sent.add("nudge")
 
         # ---- 30 minute reminder ----
         if "30m" not in session.reminders_sent and seconds_until_start <= 30 * 60:
