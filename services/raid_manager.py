@@ -65,25 +65,40 @@ class RaidManager:
             raid_timezone=raid_timezone,
         )
 
-        # If this raid is being created less than 24h/30m before it
-        # starts (or it's already started, like a /raid spin raid),
-        # don't fire reminders/actions for thresholds already behind us.
-        # This is what stops a /raid spin raid - whose "start time" is
-        # essentially "now" - from being instantly auto-locked by the
-        # scheduler seconds after it's posted.
-        if raid_timestamp is not None:
-            seconds_until_start = raid_timestamp - int(time.time())
-
-            if seconds_until_start <= 24 * 3600:
-                session.reminders_sent.add("24h")
-            if seconds_until_start <= 30 * 60:
-                session.reminders_sent.add("30m")
-            if seconds_until_start <= 0:
-                session.reminders_sent.add("start")
+        cls.reseed_reminders(session)
 
         cls.active_raids[raid_id] = session
 
         return session
+
+    @classmethod
+    def reseed_reminders(cls, session):
+        """
+        Resets which reminders count as already sent, based on how far
+        away the raid's start time is right now.
+
+        If a raid is created (or its time edited) less than 24h/30m
+        before it starts - or it's already started, like a /raid spin
+        raid - don't fire reminders/actions for thresholds already
+        behind us. This is what stops a /raid spin raid, whose "start
+        time" is essentially "now", from being instantly auto-locked by
+        the scheduler seconds after it's posted. It also means moving a
+        raid later re-arms the reminders for the new time.
+        """
+
+        session.reminders_sent.clear()
+
+        if session.raid_timestamp is None:
+            return
+
+        seconds_until_start = session.raid_timestamp - int(time.time())
+
+        if seconds_until_start <= 24 * 3600:
+            session.reminders_sent.add("24h")
+        if seconds_until_start <= 30 * 60:
+            session.reminders_sent.add("30m")
+        if seconds_until_start <= 0:
+            session.reminders_sent.add("start")
 
     @classmethod
     def get_session(cls, raid_id):

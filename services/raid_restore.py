@@ -81,6 +81,8 @@ async def restore_active_raids(bot) -> int:
         session.message_id = message.id
         session.channel_id = channel.id
 
+        session.reminder_message_ids = json.loads(row.get("reminder_ids_json") or "[]")
+
         roster = json.loads(row["roster_json"]) if row["roster_json"] else {}
 
         session.tanks = _restore_members(guild, roster.get("tanks", []))

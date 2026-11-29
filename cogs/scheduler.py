@@ -137,6 +137,7 @@ class Scheduler(commands.Cog):
         try:
             message = await channel.send(text)
             session.reminder_message_ids.append(message.id)
+            RaidManager.persist(session)
         except discord.HTTPException:
             log.exception("Failed to send reminder for raid #%s", session.raid_id)
 

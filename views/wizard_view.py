@@ -1,4 +1,5 @@
 import logging
+import time
 
 import discord
 
@@ -365,6 +366,15 @@ class CreateRaidButton(discord.ui.Button):
             )
         except InvalidRaidDateTime as e:
             await interaction.response.send_message(f"⚠️ {e}", ephemeral=True)
+            return
+
+        # The date picker only does a loose check (the timezone isn't known
+        # yet at that step) - this is the exact one.
+        if raid_timestamp < int(time.time()) - 300:
+            await interaction.response.send_message(
+                "⚠️ That date/time is already in the past - go back and pick an upcoming time.",
+                ephemeral=True,
+            )
             return
 
         raid_end_timestamp = raid_timestamp + session.raid_duration_minutes * 60

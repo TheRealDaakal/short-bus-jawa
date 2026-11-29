@@ -1,5 +1,7 @@
-import discord
+import time
 from datetime import datetime
+
+import discord
 
 from services.raid_manager import RaidManager
 
@@ -78,11 +80,12 @@ class EditRaidModal(discord.ui.Modal, title="Edit Raid"):
             )
             return
 
-        session.raid_date = parsed_date.strftime("%m/%d/%Y")
-        session.raid_time = parsed_time.strftime("%I:%M %p").lstrip("0")
+        new_date = parsed_date.strftime("%m/%d/%Y")
+        new_time = parsed_time.strftime("%I:%M %p").lstrip("0")
+        schedule_changed = (new_date, new_time) != (session.raid_date, session.raid_time)
 
-        if self.raid_leader.value.strip():
-            session.raid_leader = self.raid_leader.value.strip()
+        new_start = None
+        duration = 2 * 3600
 
         # Recompute the auto-localizing Discord timestamp to match the new
         # date/time, using whichever timezone the raid was originally
@@ -92,20 +95,36 @@ class EditRaidModal(discord.ui.Modal, title="Edit Raid"):
             from utils.timezones import InvalidRaidDateTime, to_unix_timestamp
 
             try:
-                new_start = to_unix_timestamp(
-                    session.raid_date, session.raid_time, session.raid_timezone
-                )
+                new_start = to_unix_timestamp(new_date, new_time, session.raid_timezone)
             except InvalidRaidDateTime as e:
                 await interaction.response.send_message(f"⚠️ {e}", ephemeral=True)
                 return
 
-            duration = (
-                session.raid_end_timestamp - session.raid_timestamp
-                if session.raid_timestamp and session.raid_end_timestamp
-                else 2 * 3600
-            )
+            if session.raid_timestamp and session.raid_end_timestamp:
+                duration = session.raid_end_timestamp - session.raid_timestamp
+
+            # Only block past times when the schedule is actually being
+            # changed - editing just the leader on a raid that's already
+            # started must still work.
+            if schedule_changed and new_start < int(time.time()) - 300:
+                await interaction.response.send_message(
+                    "⚠️ That date/time is in the past. Please pick an upcoming time.",
+                    ephemeral=True,
+                )
+                return
+
+        session.raid_date = new_date
+        session.raid_time = new_time
+
+        if self.raid_leader.value.strip():
+            session.raid_leader = self.raid_leader.value.strip()
+
+        if new_start is not None:
             session.raid_timestamp = new_start
             session.raid_end_timestamp = new_start + duration
+
+            if schedule_changed:
+                RaidManager.reseed_reminders(session)
 
         RaidManager.persist(session)
 

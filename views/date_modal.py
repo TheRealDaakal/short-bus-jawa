@@ -1,5 +1,5 @@
 import discord
-from datetime import datetime
+from datetime import datetime, timedelta, timezone
 
 from services.wizard_service import WizardService
 from utils.wizard_embed_builder import build_wizard_embed
@@ -33,7 +33,7 @@ class DateModal(discord.ui.Modal, title="Raid Date"):
             )
             return
 
-        if parsed.date() < datetime.utcnow().date():
+        if parsed.date() < datetime.now(timezone.utc).date() - timedelta(days=1):
             await interaction.response.send_message(
                 "⚠️ That date is in the past. Please pick an upcoming date.",
                 ephemeral=True,

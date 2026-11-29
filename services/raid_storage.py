@@ -49,7 +49,8 @@ def save_raid_state(session):
                 raid_leader_id = ?,
                 locked = ?,
                 completed = ?,
-                roster_json = ?
+                roster_json = ?,
+                reminder_ids_json = ?
             WHERE id = ?
         """, (
             session.channel_id,
@@ -66,6 +67,7 @@ def save_raid_state(session):
             int(session.locked),
             int(session.completed),
             roster_json,
+            json.dumps(session.reminder_message_ids),
             session.raid_id,
         ))
 
