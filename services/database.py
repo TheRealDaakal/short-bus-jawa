@@ -224,6 +224,11 @@ def initialize_database():
             )
         """)
 
+        try:
+            cursor.execute("ALTER TABLE user_settings ADD COLUMN dm_reminders INTEGER DEFAULT 1")
+        except sqlite3.OperationalError:
+            pass
+
         # Recurring raid templates - the scheduler checks these each tick
         # and auto-posts a real raid board `lead_days` before each
         # occurrence, so e.g. "every Tuesday 8pm" reposts itself without
