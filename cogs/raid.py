@@ -165,6 +165,60 @@ class Raid(commands.Cog):
         )
 
     @raid.command(
+        name="list",
+        description="See this server's open raids and what each one still needs"
+    )
+    async def list_raids(self, interaction: discord.Interaction):
+
+        entries = []
+
+        for session in RaidManager.active_raids.values():
+            if session.completed or not session.channel_id:
+                continue
+
+            channel = interaction.guild.get_channel(session.channel_id)
+            if channel is None:
+                continue
+
+            entries.append((session, channel))
+
+        if not entries:
+            await interaction.response.send_message(
+                "No open raids right now. Use `/raid schedule` to make one!",
+                ephemeral=True,
+            )
+            return
+
+        entries.sort(key=lambda e: e[0].raid_timestamp or 0)
+
+        lines = []
+
+        for session, channel in entries[:15]:
+            title = f"**{session.operation}**"
+            if session.difficulty:
+                title += f" ({session.difficulty}, {session.raid_size}-man)"
+
+            when = f"<t:{session.raid_timestamp}:f> (<t:{session.raid_timestamp}:R>)" if session.raid_timestamp else "time TBD"
+
+            needs = RaidManager.open_slots(session)
+            status = "🔒 locked" if session.locked else (f"needs {', '.join(needs)}" if needs else "✅ full")
+
+            link = f"{channel.jump_url}/{session.message_id}" if session.message_id else channel.mention
+
+            lines.append(f"{title}\n{when} - {status} - [open board]({link})")
+
+        embed = discord.Embed(
+            title="🚌 Open Raids",
+            description="\n\n".join(lines),
+            color=discord.Color.orange(),
+        )
+
+        if len(entries) > 15:
+            embed.set_footer(text=f"Showing the next 15 of {len(entries)} raids.")
+
+        await interaction.response.send_message(embed=embed, ephemeral=True)
+
+    @raid.command(
         name="reminders",
         description="Turn DM reminders on or off for raids you've signed up for"
     )

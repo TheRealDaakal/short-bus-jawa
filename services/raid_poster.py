@@ -20,14 +20,7 @@ def _build_ping_content(ping: str | None, session) -> str | None:
     if not ping:
         return None
 
-    needs = []
-    for label, cap, filled in (
-        ("Tank", session.max_tanks, len(session.tanks)),
-        ("Healer", session.max_healers, len(session.healers)),
-        ("DPS", session.max_dps, len(session.dps)),
-    ):
-        if cap - filled > 0:
-            needs.append(f"{cap - filled} {label}")
+    needs = RaidManager.open_slots(session)
 
     summary = f"{session.operation}"
     if session.difficulty:
